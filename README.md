@@ -1,15 +1,37 @@
 # TwitchYapBotInstaller-Rust
 This bot reads everything in your twitch chat and learns how to speak. Just type "!yap" in chat. This is a Windows only application.
 
-![yap example](https://github.com/user-attachments/assets/0e3da20f-a635-4749-a04a-83609ac17a40)
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/0e3da20f-a635-4749-a04a-83609ac17a40" alt="yap example">
+</p>
 
-## How to install
-- Download and install both x86 & x64 versions of [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)
-  - [vc_redist.x86.exe](https://aka.ms/vs/17/release/vc_redist.x86.exe)
-  - [vc_redist.x64.exe](https://aka.ms/vs/17/release/vc_redist.x64.exe)
-- [Download the latest release](https://github.com/fosterbarnes/TwitchYapBotInstaller-Rust/releases/download/v5.1.1/Yap.Bot.Installer.v5.1.1.exe)
-- After it's installed, run the shortcut from your desktop or start menu app list. Happy yappin'
-- The install will live at `YourUserName\AppData\Roaming\YapBot`. User specified install locations are planned for the future
+ **Operates locally without communicating and or operating with AI or large language models (LLMs).**
+
+## How to use it
+1. Download & install both x86 & x64 versions of [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170) from the buttons below:
+
+<p align="center">
+  <a href="https://aka.ms/vs/17/release/vc_redist.x86.exe"><img src="https://raw.githubusercontent.com/fosterbarnes/res/main/btn/x86Installer.svg" width="210" alt="vc_redist.x86.exe"></a>
+  &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="https://aka.ms/vs/17/release/vc_redist.x64.exe"><img src="https://raw.githubusercontent.com/fosterbarnes/res/main/btn/x64Installer.svg" width="210" alt="vc_redist.x64.exe"></a>
+</p>
+
+2.  Download & install the latest release of `Yap.Bot.Installer.exe` from the button below:
+
+<p align="center">
+  <a href="https://github.com/fosterbarnes/TwitchYapBotInstaller-Rust/releases/download/v5.1.1/Yap.Bot.Installer.v5.1.1.exe">
+    <img src="https://raw.githubusercontent.com/fosterbarnes/res/main/btn/download.svg" width="210" alt="Download Yap Bot Installer v5.1.1">
+  </a>
+</p>
+
+3. Login to an existing second twitch account in your default browser or make a new twitch account if you haven't already.  
+*(This account is what the bot uses to message in chat. Giving the app authentication to your main twitch account is not required or recommended)*
+
+4. Follow the in-app setup to get your account connected and configure the options to your liking.
+
+After setup is done, run the shortcut from your desktop or start menu app list before you start stream. Happy yappin'
+
+The install will live at `YourUserName\AppData\Roaming\YapBot`. User specified install locations are planned for the future
 
 ## How it works
 - Train Yap Bot by just typing in chat. All chatter's messages will be added to the database
@@ -57,18 +79,6 @@ YapBotTray:
 <img width="302" height="213" alt="YapBotTray" src="https://i.postimg.cc/9QNJ2mzd/JGj-Z4ccaf6.png" />
 
 
-
-
-## Support
-
-If you have any issues, create an issue from the [Issues](https://github.com/fosterbarnes/TwitchYapBotInstaller-Rust/issues) tab and I will get back to you as quickly as possible.
-
-If you'd like to support me, follow me on twitch:
-https://www.twitch.tv/fosterbarnes
-
-or if you're feeling generous drop a donation:
-https://coff.ee/fosterbarnes
-
 ## Notes about v5.0.3 and v5.0.4
 1. If you encounter this error when launching Yap Bot:
    
@@ -81,136 +91,13 @@ https://coff.ee/fosterbarnes
 	This is a known problem with the app, but not much can be done about it. Fixing this false flag would mean paying hundreds of dollars a year for code-signing. The component that's most likely triggering antivirus is [traymond-tcp](https://github.com/fosterbarnes/traymond-tcp). Yap Bot is built on the [egui](https://github.com/emilk/egui) library, which does not have the ability to natively minimize windows to the system tray. To be able to add this feature, I had to fork the original build of [traymond](https://github.com/fcFn/traymond) and edit it to be able to communicate with Yap Bot. The original traymond waits for a set keyboard combination from the user, then minimizes the selected window to tray when those keys are pressed. Because of this keyboard monitoring, some anti-viruses interpret this as malicious and attempt to block it. In it's current re-worked state, we don't even use the key-combo function, and just use it to receive commands from Yap Bot, then minimize Yap Bot to tray, but this original code remains in the project.
 
 	All of that being said, always exercise caution when running unknown apps from github. This app and traymond-tcp are completely open source, so feel free to go through the code and build for yourself if you're worried about anything malicious.
+	
+## Support
 
-<details>
-  <summary><h2>Changelog</h2></summary>
+If you have any issues, create an issue from the [Issues](https://github.com/fosterbarnes/TwitchYapBotInstaller-Rust/issues) tab and I will get back to you as quickly as possible.
 
-  <h3>v5.0.0</h3>
+If you'd like to support me, follow me on twitch:
+https://www.twitch.tv/fosterbarnes
 
-  <h4>YapBotInstaller</h4>
-  <ul>
-    <li>Improve UI experience for entering configuration details</li>
-    <li>Auto-add bot account when authenticating oauth & access token</li>
-    <li>Check & warn when using main account for yap bot</li>
-    <li>Added automatic update checking</li>
-  </ul>
-
-  <h4>MarkovChainBot</h4>
-  <ul>
-    <li>Correctly pass cooldown value as an integer</li>
-    <li>Display cooldown one time per cooldown period if bot is activated during this period</li>
-    <li>Fix bug where bot would sometimes say "I haven't extracted &quot;&quot; from chat yet." when generate message is sent</li>
-    <li>Implements manual trigger functionality for Yap Bot via file and TCP methods to enable external or GUI-based activation</li>
-    <li>Various fixes</li>
-  </ul>
-
-  <h4>TwitchYapBot</h4>
-  <ul>
-    <li>Added Settings menu</li>
-    <li>Improved UI</li>
-    <li>Added fun stuff</li>
-    <li>Automatic version checking and installation</li>
-  </ul>
-
-  <h4>Added Updater</h4>
-  <ul>
-    <li>Automatically updates TwitchYapBot</li>
-  </ul>
-
-  <h3>v5.0.1</h3>
-
-  <h4>TwitchYapBot</h4>
-  <ul>
-    <li>Code refactoring</li>
-    <li>Display settings icon in the settings window instead of egui default</li>
-    <li>Changes settings cog button rendering method because it looked crusty</li>
-    <li>Fixed bug where clicking the cancel button in settings would make the settings window black and fail to close it</li>
-    <li>Improved debug console output</li>
-    <li>App now creates a log file and prints debug output. Saves the most recent 10 run logs and deletes the oldest one if necessary</li>
-    <li>Made the output section collapsable. Fade in/out animation when hiding/showing</li>
-    <li>Added sound effects. Changed file name formatting for sounds</li>
-    <li>Dynamically add sound effects when compiling instead of using a static array</li>
-    <li>Properly check for the current version being newer than the newest public release</li>
-    <li>The repeated logic for centering the window is now stored in <code>center_window.rs</code> and called when needed elsewhere</li>
-  </ul>
-
-  <h3>v5.0.2</h3>
-
-  <h4>MarkovChainBot</h4>
-  <ul>
-    <li>Allow users to set a generation timer with a randomized number of seconds</li>
-    <li>Set generation timer minimum to 5 seconds instead of 30</li>
-  </ul>
-
-  <h4>TwitchYapBot</h4>
-  <ul>
-    <li>Added setting in UI for randomized generation timers</li>
-    <li>Timers now have an on/off checkbox instead of having the user enter a negative number to disable it</li>
-    <li>Added a tip that explains what these settings do when hovering over the checkbox</li>
-    <li>Added tips on hover for all bot settings</li>
-    <li>Allows user to generate a new bot token from the GUI. Not having this button was an oversight</li>
-    <li>Change "Authentication" -&gt; "Access Token" in settings to be more clear</li>
-    <li>Don't show "#" prefix in channel name settings</li>
-  </ul>
-
-  <h3>v5.0.3</h3>
-
-  <h4>TwitchYapBot</h4>
-  <ul>
-    <li>Added option to start app minimized to tray</li>
-    <li>Added button to minimize to tray</li>
-    <li>Added <code>traymond-tcp.exe</code> as a resource. This binary is based on <a href="https://github.com/fcFn/traymond">traymond</a>. It has been forked to have TCP functionality</li>
-    <li>Update installer to install <code>traymond-tcp.exe</code></li>
-    <li>Update updater to install and/or update <code>traymond-tcp.exe</code></li>
-    <li>Added option to automatically close when OBS or Streamlabs OBS close</li>
-    <li>Added "first launch" setting and popup for announcing new features after updating</li>
-  </ul>
-
-  <h3>v5.0.4</h3>
-
-  <h4>YapBotInstaller</h4>
-  <ul>
-    <li>Fix issue where desktop and start menu shortcuts are sometimes not created</li>
-    <li>Improved installer logic and reliability</li>
-    <li>Checks for installed versions of x86 &amp; x64 builds of Microsoft Visual C++ Redistributable. Installs them if necessary</li>
-  </ul>
-
-  <h4>YapBotUpdater</h4>
-  <ul>
-    <li>Checks for installed versions of x86 &amp; x64 builds of Microsoft Visual C++ Redistributable. Installs them if necessary</li>
-  </ul>
-
-  <h4>TwitchYapBot</h4>
-  <ul>
-    <li>OBS monitoring PowerShell process runs hidden with no window shown</li>
-  </ul>
-
-  <h3>v5.1.0</h3>
-
-  <h4>YapBotTray</h4>
-  <ul>
-    <li>A new standalone binary that will run the Python bot and live in the Windows system tray with no GUI. You are still able to open the GUI from the tray app, however, and vice versa</li>
-    <li>This app still respects the "close when OBS closes" setting, as well as the "start app to tray" setting</li>
-  </ul>
-
-  <h4>TwitchYapBot</h4>
-  <ul>
-    <li>Improved efficiency for OBS exit monitoring. Completely re-wrote the logic for OBS monitoring to be more simple and efficient</li>
-    <li>Completely re-wrote the logic and method for minimizing to tray. <code>traymond-tcp</code> is no longer used. During testing I found that minimizing egui apps to the system tray will use WAY more CPU resources than it should (up to around 10% CPU usage). This had nothing to do with the code itself, but is a limitation of egui itself. We now use a custom binary called <code>YapBotTray.exe</code> that is able to run the bot itself, and launch the main GUI application. This new tray app only uses a few MB of RAM, and ~0% of the CPU.</li>
-    <li>Added window state debug logging (minimized, un-minimized etc.)</li>
-  </ul>
-
-  <h4>YapBotUpdater</h4>
-  <ul>
-    <li>Removes the need to download and install <code>traymond-tcp.exe</code></li>
-    <li>Installs the new tray app: <code>YapBotTray.exe</code></li>
-    <li>Installs the icon used by the tray app: <code>yap_icon_purple.ico</code></li>
-  </ul>
-
-  <h4>YapBotInstaller</h4>
-  <ul>
-    <li>Removes the need to install <code>traymond-tcp.exe</code></li>
-    <li>Installs the new tray app: <code>YapBotTray.exe</code></li>
-    <li>Installs the icon used by the tray app: <code>yap_icon_purple.ico</code></li>
-  </ul>
-</details>
+or if you're feeling generous drop a donation:
+https://coff.ee/fosterbarnes
