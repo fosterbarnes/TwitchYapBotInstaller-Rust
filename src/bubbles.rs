@@ -94,7 +94,7 @@ pub fn bubble_list_ui(
                         };
                         painter.circle_filled(x_btn_rect.center(), x_btn_size / 2.0, circle_color);
                         if is_hovered {
-                            painter.circle_stroke(x_btn_rect.center(), x_btn_size / 2.0, egui::Stroke::new(1.5, Color32::WHITE));
+                            painter.circle_stroke(x_btn_rect.center(), x_btn_size / 2.0, egui::Stroke::new(1.5_f32, Color32::WHITE));
                         }
                         let x_len = 4.0;
                         let x_color = Color32::WHITE;
@@ -102,11 +102,11 @@ pub fn bubble_list_ui(
                         painter.line_segment([
                             center + egui::vec2(-x_len, -x_len),
                             center + egui::vec2(x_len, x_len)
-                        ], egui::Stroke::new(2.0, x_color));
+                        ], egui::Stroke::new(2.0_f32, x_color));
                         painter.line_segment([
                             center + egui::vec2(-x_len, x_len),
                             center + egui::vec2(x_len, -x_len)
-                        ], egui::Stroke::new(2.0, x_color));
+                        ], egui::Stroke::new(2.0_f32, x_color));
                         if x_btn_response.clicked() {
                             to_remove = Some(i);
                         }

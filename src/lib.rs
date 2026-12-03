@@ -9,4 +9,6 @@ pub mod data_structures;
 pub mod python_manager;
 pub mod center_window;
 pub mod config;
-pub mod log_util; 
+pub mod log_util;
+#[cfg(windows)]
+pub mod bot_process;

@@ -5,11 +5,6 @@
 
 use std::path::PathBuf;
 
-/// The current application version, embedded at compile time from version.txt
-pub fn app_version() -> &'static str {
-    include_str!("version.txt").trim()
-}
-
 /// Default window size
 pub static WINDOW_SIZE: [f32; 2] = [800.0, 580.0];
 

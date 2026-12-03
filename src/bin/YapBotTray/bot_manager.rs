@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::env;
 use std::time::Duration;
 
+use yap_bot_installer::bot_process;
 use yap_bot_installer::log_and_print;
 
 #[cfg(windows)]
@@ -16,37 +17,26 @@ pub fn get_markovchain_path() -> PathBuf {
     PathBuf::from(format!("{}\\YapBot\\TwitchMarkovChain", appdata))
 }
 
+/// Running MarkovChainBot.py PIDs; logs and returns none if the process query fails
+fn bot_pids() -> Vec<u32> {
+    bot_process::find_bot_pids().unwrap_or_else(|e| {
+        log_and_print!("ERROR: Could not look up bot processes: {}", e);
+        Vec::new()
+    })
+}
+
 /// Check if the MarkovChainBot Python process is running
 pub fn is_bot_running() -> bool {
-    if let Ok(output) = Command::new("tasklist")
-        .args(["/FI", "IMAGENAME eq python.exe", "/FO", "CSV"])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output() {
-        let output_str = String::from_utf8_lossy(&output.stdout);
-        for line in output_str.lines() {
-            if line.contains("python.exe") {
-                // Extract PID from CSV format
-                if let Some(pid_str) = line.split(',').nth(1) {
-                    if let Ok(pid) = pid_str.trim_matches('"').parse::<u32>() {
-                        // Check if this Python process is running MarkovChainBot.py
-                        if let Ok(wmic_output) = Command::new("wmic")
-                            .args(["process", "where", &format!("ProcessId={}", pid), "get", "CommandLine", "/format:csv"])
-                            .creation_flags(CREATE_NO_WINDOW)
-                            .output() {
-                            
-                            let wmic_str = String::from_utf8_lossy(&wmic_output.stdout);
-                            if wmic_str.contains("MarkovChainBot.py") {
-                                log_and_print!("Found running bot process with PID: {}", pid);
-                                return true;
-                            }
-                        }
-                    }
-                }
-            }
+    match bot_pids().first() {
+        Some(pid) => {
+            log_and_print!("Found running bot process with PID: {}", pid);
+            true
+        }
+        None => {
+            log_and_print!("No running bot process found");
+            false
         }
     }
-    log_and_print!("No running bot process found");
-    false
 }
 
 /// Start the MarkovChainBot Python process
@@ -95,80 +85,23 @@ pub fn start_bot() -> Result<(), Box<dyn std::error::Error>> {
 /// This ensures no Python bot processes are left running, regardless of tracking
 pub fn kill_all_markovchain_processes() {
     log_and_print!("[CLEANUP] Searching for all MarkovChainBot.py processes...");
-    
-    // Use tasklist to find ALL Python processes
-    if let Ok(output) = Command::new("tasklist")
-        .args(["/FI", "IMAGENAME eq python.exe", "/FO", "CSV"])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output() {
-        let output_str = String::from_utf8_lossy(&output.stdout);
-        for line in output_str.lines() {
-            if line.contains("python.exe") {
-                // Extract PID from CSV format
-                if let Some(pid_str) = line.split(',').nth(1) {
-                    if let Ok(pid) = pid_str.trim_matches('"').parse::<u32>() {
-                        // Check if this Python process is running MarkovChainBot.py
-                        if let Ok(wmic_output) = Command::new("wmic")
-                            .args(["process", "where", &format!("ProcessId={}", pid), "get", "CommandLine", "/format:csv"])
-                            .creation_flags(CREATE_NO_WINDOW)
-                            .output() {
-                            
-                            let wmic_str = String::from_utf8_lossy(&wmic_output.stdout);
-                            if wmic_str.contains("MarkovChainBot.py") {
-                                log_and_print!("[CLEANUP] Found MarkovChainBot.py process with PID: {}, killing it", pid);
-                                let _ = Command::new("taskkill")
-                                    .args(["/PID", &pid.to_string(), "/F", "/T"])
-                                    .creation_flags(CREATE_NO_WINDOW)
-                                    .output();
-                            }
-                        }
-                    }
-                }
-            }
-        }
+    for pid in bot_pids() {
+        log_and_print!("[CLEANUP] Found MarkovChainBot.py process with PID: {}, killing it", pid);
+        let _ = bot_process::kill_process_tree(pid);
     }
 }
 
 /// Stop the MarkovChainBot Python process
 pub fn stop_bot() -> Result<(), Box<dyn std::error::Error>> {
     // Find and kill any Python processes running MarkovChainBot.py
-    if let Ok(output) = Command::new("tasklist")
-        .args(["/FI", "IMAGENAME eq python.exe", "/FO", "CSV"])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output() {
-        let output_str = String::from_utf8_lossy(&output.stdout);
-        for line in output_str.lines() {
-            if line.contains("python.exe") {
-                // Extract PID from CSV format
-                if let Some(pid_str) = line.split(',').nth(1) {
-                    if let Ok(pid) = pid_str.trim_matches('"').parse::<u32>() {
-                        // Check if this Python process is running MarkovChainBot.py
-                        if let Ok(wmic_output) = Command::new("wmic")
-                            .args(["process", "where", &format!("ProcessId={}", pid), "get", "CommandLine", "/format:csv"])
-                            .creation_flags(CREATE_NO_WINDOW)
-                            .output() {
-                            
-                            let wmic_str = String::from_utf8_lossy(&wmic_output.stdout);
-                            if wmic_str.contains("MarkovChainBot.py") {
-                                let tk_result = Command::new("taskkill")
-                                    .args(["/PID", &pid.to_string(), "/F", "/T"])
-                                    .creation_flags(CREATE_NO_WINDOW)
-                                    .output();
-                                
-                                if let Ok(ref out) = tk_result {
-                                    let result_str = String::from_utf8_lossy(&out.stdout).trim().to_string();
-                                    for line in result_str.lines() {
-                                        log_and_print!("taskkill output: {}", line.trim());
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+    for pid in bot_pids() {
+        if let Ok(out) = bot_process::kill_process_tree(pid) {
+            for line in String::from_utf8_lossy(&out.stdout).lines() {
+                log_and_print!("taskkill output: {}", line.trim());
             }
         }
     }
-    
+
     log_and_print!("Yap Bot has been destroyed by your own hands...");
     
     Ok(())

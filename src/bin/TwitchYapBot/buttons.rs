@@ -5,7 +5,6 @@
 use rand::Rng;
 use std::io::Cursor;
 use eframe::egui;
-use image::imageops::FilterType;
 
 // Include generated sound arrays for DeathScream and Angelic
 include!(concat!(env!("OUT_DIR"), "/death_screams_generated.rs"));
@@ -28,103 +27,77 @@ pub fn play_random_sound(sounds: &[&[u8]]) {
     });
 }
 
-/// Loads a button image as a texture and returns the TextureHandle.
+/// Returns a button image as a texture, decoding and uploading it only on first use.
+/// The buttons are drawn every frame, so the handle is cached in egui's memory by name.
 pub fn load_button_texture(ctx: &egui::Context, name: &str, image_bytes: &'static [u8]) -> egui::TextureHandle {
+    let id = egui::Id::new(name);
+    if let Some(texture) = ctx.data(|data| data.get_temp::<egui::TextureHandle>(id)) {
+        return texture;
+    }
     let image = image::load_from_memory(image_bytes).unwrap().to_rgba8();
     let (width, height) = image.dimensions();
     let size = [width as usize, height as usize];
-    ctx.load_texture(
+    let texture = ctx.load_texture(
         name,
         egui::ColorImage::from_rgba_unmultiplied(size, &image.into_raw()),
         egui::TextureOptions::LINEAR,
-    )
+    );
+    ctx.data_mut(|data| data.insert_temp(id, texture.clone()));
+    texture
 }
 
-/// Draws the settings cog button and returns true if clicked.
-pub fn settings_cog_button(ctx: &egui::Context, size: f32) -> egui::ImageButton {
-    let cog_image = include_bytes!("../../../resources/buttons/SettingsCog.png");
-    let cache_id = format!("settings_cog_{}", size);
-    let id = egui::Id::new(cache_id);
-    let texture = ctx.data(|data| {
-        data.get_temp::<egui::TextureHandle>(id)
-    });
-    let cog_texture = if let Some(tex) = texture {
-        tex
-    } else {
-        // Decode and resize the image only once per size
-        let image = image::load_from_memory(cog_image).unwrap().to_rgba8();
-        let (orig_w, orig_h) = image.dimensions();
-        let target_size = size.round() as u32;
-        let resized = if orig_w != target_size || orig_h != target_size {
-            image::imageops::resize(&image, target_size, target_size, FilterType::Lanczos3)
-        } else {
-            image
-        };
-        let size_arr = [resized.width() as usize, resized.height() as usize];
-        let tex = ctx.load_texture(
-            &format!("settings_cog_{}", size),
-            egui::ColorImage::from_rgba_unmultiplied(size_arr, &resized.into_raw()),
-            egui::TextureOptions::LINEAR,
-        );
-        ctx.data_mut(|data| {
-            data.insert_temp(id, tex.clone());
-        });
-        tex
-    };
-    egui::ImageButton::new((cog_texture.id(), egui::vec2(size, size)))
+/// Color of the toolbar icon buttons
+const ICON_COLOR: egui::Color32 = egui::Color32::from_rgb(124, 102, 155);
+
+/// A toolbar button drawn from a Phosphor icon glyph. Font glyphs are rasterized at the
+/// display's real pixel density, so the icon stays sharp at any Windows scaling.
+fn icon_button(icon: &str, size: f32) -> egui::Button<'static> {
+    egui::Button::new(egui::RichText::new(icon).size(size * 0.8).color(ICON_COLOR))
+}
+
+/// Adds a square icon button vertically centered against the image buttons. Those sit in a
+/// 45-tall slot but draw `button_padding.x` of frame padding on every side, so they start at
+/// the slot's top and hang below it; this matches that offset.
+pub fn add_centered_icon_button(ui: &mut egui::Ui, button: egui::Button<'static>, size: f32) -> egui::Response {
+    let row_height = 45.0 + 2.0 * ui.spacing().button_padding.x;
+    ui.allocate_ui_with_layout(
+        egui::vec2(size, row_height),
+        egui::Layout::top_down(egui::Align::Center),
+        |ui| {
+            ui.add_space(row_height - size);
+            ui.add_sized([size, size], button)
+        },
+    )
+    .inner
+}
+
+/// The settings cog button.
+pub fn settings_cog_button(size: f32) -> egui::Button<'static> {
+    icon_button(egui_phosphor::regular::GEAR_SIX, size)
 }
 
 /// Draws the revive button and returns true if clicked.
-pub fn revive_button(ctx: &egui::Context) -> egui::ImageButton {
+pub fn revive_button(ctx: &egui::Context) -> egui::ImageButton<'_> {
     let revive_image = include_bytes!("../../../resources/buttons/revive.png");
     let revive_texture = load_button_texture(ctx, "revive_button", revive_image);
     egui::ImageButton::new((revive_texture.id(), egui::vec2(121.0, 45.0)))
 }
 
 /// Draws the murder button and returns true if clicked.
-pub fn murder_button(ctx: &egui::Context) -> egui::ImageButton {
+pub fn murder_button(ctx: &egui::Context) -> egui::ImageButton<'_> {
     let murder_image = include_bytes!("../../../resources/buttons/murder.png");
     let murder_texture = load_button_texture(ctx, "murder_button", murder_image);
     egui::ImageButton::new((murder_texture.id(), egui::vec2(121.0, 45.0)))
 }
 
 /// Draws the yap button and returns true if clicked.
-pub fn yap_button(ctx: &egui::Context) -> egui::ImageButton {
+pub fn yap_button(ctx: &egui::Context) -> egui::ImageButton<'_> {
     let yap_image = include_bytes!("../../../resources/buttons/yap.png");
     let yap_texture = load_button_texture(ctx, "yap_button", yap_image);
     egui::ImageButton::new((yap_texture.id(), egui::vec2(121.0, 45.0)))
 }
 
-/// Draws the minimize to tray button and returns true if clicked.
-pub fn minimize_to_tray_button(ctx: &egui::Context, size: f32) -> egui::ImageButton {
-    let minimize_image = include_bytes!("../../../resources/buttons/MinimizeToTray.png");
-    let cache_id = format!("minimize_to_tray_{}", size);
-    let id = egui::Id::new(cache_id);
-    let texture = ctx.data(|data| {
-        data.get_temp::<egui::TextureHandle>(id)
-    });
-    let minimize_texture = if let Some(tex) = texture {
-        tex
-    } else {
-        // Decode and resize the image only once per size
-        let image = image::load_from_memory(minimize_image).unwrap().to_rgba8();
-        let (orig_w, orig_h) = image.dimensions();
-        let target_size = size.round() as u32;
-        let resized = if orig_w != target_size || orig_h != target_size {
-            image::imageops::resize(&image, target_size, target_size, FilterType::Lanczos3)
-        } else {
-            image
-        };
-        let size_arr = [resized.width() as usize, resized.height() as usize];
-        let tex = ctx.load_texture(
-            &format!("minimize_to_tray_{}", size),
-            egui::ColorImage::from_rgba_unmultiplied(size_arr, &resized.into_raw()),
-            egui::TextureOptions::LINEAR,
-        );
-        ctx.data_mut(|data| {
-            data.insert_temp(id, tex.clone());
-        });
-        tex
-    };
-    egui::ImageButton::new((minimize_texture.id(), egui::vec2(size, size)))
+/// The minimize to tray button.
+pub fn minimize_to_tray_button(size: f32) -> egui::Button<'static> {
+    icon_button(egui_phosphor::regular::ARROW_SQUARE_DOWN_RIGHT, size)
 }

@@ -5,7 +5,6 @@
 //! Used by YapBotInstaller, TwitchYapBot, and YapBotUpdater to ensure consistent window centering.
 
 #[cfg(windows)]
-#[allow(dead_code)]
 pub fn calculate_window_position(window_size: [f32; 2]) -> eframe::egui::Pos2 {
     use windows::Win32::Foundation::POINT;
     use windows::Win32::Graphics::Gdi::{MonitorFromPoint, GetMonitorInfoW, MONITORINFO, MONITOR_DEFAULTTONEAREST};

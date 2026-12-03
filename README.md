@@ -19,8 +19,8 @@ This bot reads everything in your twitch chat and learns how to speak. Just type
 2.  Download & install the latest release of `Yap.Bot.Installer.exe` from the button below:
 
 <p align="center">
-  <a href="https://github.com/fosterbarnes/TwitchYapBotInstaller-Rust/releases/download/v5.1.1/Yap.Bot.Installer.v5.1.1.exe">
-    <img src="https://raw.githubusercontent.com/fosterbarnes/res/main/btn/download.svg" width="210" alt="Download Yap Bot Installer v5.1.1">
+  <a href="https://github.com/fosterbarnes/TwitchYapBotInstaller-Rust/releases/download/v5.1.2/Yap.Bot.Installer.v5.1.2.exe">
+    <img src="https://raw.githubusercontent.com/fosterbarnes/res/main/btn/download.svg" width="210" alt="Download Yap Bot Installer v5.1.2">
   </a>
 </p>
 
@@ -47,7 +47,7 @@ The install will live at `YourUserName\AppData\Roaming\YapBot`. User specified i
 - The installer, client app,updater & tray app are built using [Rust](https://www.rust-lang.org)
 
 ## Components
-- `Yap Bot Installer v5.1.1.exe` is responsible for making sure python and necessary dependencies are installed to `User\AppData\Roaming\YapBot`
+- `Yap Bot Installer v5.1.2.exe` is responsible for making sure python and necessary dependencies are installed to `User\AppData\Roaming\YapBot`
     - Included binaries: `TwitchYapBot.exe`, `YapBotUpdater.exe` & `YapBotTray.exe`
 	- Included files & folders: `TwitchMarkovChain` & `yap_icon_purple.ico`
 - `TwitchYapBot.exe` is responsible for running the python chat bot, (`TwitchMarkovChain.py`) showing its output, shutting it down, restarting it, and editing its settings. In Yap Bot's previous rendition, these settings had to be changed manually in a .json file

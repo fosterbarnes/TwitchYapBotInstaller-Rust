@@ -49,15 +49,13 @@ pub struct YapBotInstaller {
     pub installing_dependencies: bool,
     pub dependencies_installed: bool,
     pub dependencies_install_result: Arc<Mutex<Option<Result<(), String>>>>,
-    
+    pub dependencies_install_error: Option<String>,
+
     // Step 2: Bot authentication state
     pub step2_visible: bool,
-    pub step2_start_time: Option<f32>,
     pub bot_oauth_token: Option<String>,
-    
+
     // UI state
-    pub last_refresh_time: std::time::Instant,
-    pub refresh_interval: std::time::Duration,
     pub show_paste_token_btn: bool,
     pub last_token_btn_width: f32,
     pub step3_visible: bool,
@@ -67,8 +65,6 @@ pub struct YapBotInstaller {
     pub step1_just_changed: bool,
     pub step2_just_changed: bool,
     pub step3_just_changed: bool,
-    pub advance_step: bool,
-    pub pending_step3: bool,
     pub token_just_pasted: bool,
     // Step 3: Configuration fields
     pub main_channel_name: String,
@@ -80,16 +76,12 @@ pub struct YapBotInstaller {
     pub generate_command: String,
     pub temp_generate_command_input: String,
     pub generate_command_list: Vec<String>,
-    // For Step 3 focus/blur logic
-    pub prev_main_channel_name: String,
-    pub prev_bot_channel_name: String,
     // Step 4 state
     pub step4_visible: bool,
     pub step4_open: bool,
     pub step4_just_changed: bool,
     // Step 4 progress
     pub step4_action_index: usize,
-    pub step4_action_progress: f32,
     pub step4_action_running: bool,
     pub step4_action_tx: Sender<usize>,
     pub step4_action_rx: Receiver<usize>,
@@ -98,11 +90,8 @@ pub struct YapBotInstaller {
     pub step4_db_prompt_answered: bool,
     pub step4_db_prompt_answered_yes: Option<bool>,
     pub step4_db_prompt_running: bool,
-    pub step4_db_migrating_file: Option<String>,
-    pub step4_db_migrated_file: Option<String>,
     pub step4_db_file_tx: Option<Sender<(String, String)>>,
     pub step4_db_file_rx: Option<Receiver<(String, String)>>,
-    pub step4_db_copied_files: Vec<(String, String)>,
     // UI refresh tracking
     pub force_repaint: bool,
     pub last_periodic_repaint: std::time::Instant,
@@ -126,7 +115,7 @@ impl Default for YapBotInstaller {
         // Check Python on startup like rustitles does
         use crate::python_manager::PythonManager;
         let python_version = PythonManager::get_version();
-        let python_installed = python_version.is_some();
+        let python_installed = python_version.as_deref().map_or(false, PythonManager::is_supported);
         
         let (tx, rx) = channel();
         let mut app = Self {
@@ -138,11 +127,9 @@ impl Default for YapBotInstaller {
             installing_dependencies: false,
             dependencies_installed: false,
             dependencies_install_result: Arc::new(Mutex::new(None)),
+            dependencies_install_error: None,
             step2_visible: false,
-            step2_start_time: None,
             bot_oauth_token: None,
-            last_refresh_time: std::time::Instant::now(),
-            refresh_interval: std::time::Duration::from_secs(1),
             show_paste_token_btn: false,
             last_token_btn_width: 0.0,
             step3_visible: false,
@@ -152,8 +139,6 @@ impl Default for YapBotInstaller {
             step1_just_changed: false,
             step2_just_changed: false,
             step3_just_changed: false,
-            advance_step: false,
-            pending_step3: false,
             token_just_pasted: false,
             // Step 3 config defaults
             main_channel_name: String::new(),
@@ -171,16 +156,12 @@ impl Default for YapBotInstaller {
             generate_command: "!yap".to_string(),
             temp_generate_command_input: String::new(),
             generate_command_list: vec!["!yap".to_string()],
-            // For Step 3 focus/blur logic
-            prev_main_channel_name: String::new(),
-            prev_bot_channel_name: String::new(),
             // Step 4 state
             step4_visible: false,
             step4_open: false,
             step4_just_changed: false,
             // Step 4 progress
             step4_action_index: 0,
-            step4_action_progress: 0.0,
             step4_action_running: false,
             // Step 4 threading
             step4_action_tx: tx,
@@ -190,11 +171,8 @@ impl Default for YapBotInstaller {
             step4_db_prompt_answered: false,
             step4_db_prompt_answered_yes: None,
             step4_db_prompt_running: false,
-            step4_db_migrating_file: None,
-            step4_db_migrated_file: None,
             step4_db_file_tx: None,
             step4_db_file_rx: None,
-            step4_db_copied_files: Vec::new(),
             force_repaint: false,
             last_periodic_repaint: std::time::Instant::now(),
             loaded_settings: None,
@@ -318,33 +296,11 @@ impl YapBotInstaller {
         });
     }
     
-    /// Update Python installation status
-    pub fn update_python_status(&mut self) {
-        // Only check if installation completed
-        if self.installing_python {
-            if let Ok(guard) = self.python_install_result.lock() {
-                if let Some(result) = guard.as_ref() {
-                    self.installing_python = false;
-                    match result {
-                        Ok(_) => {
-                            self.status = "Python installed successfully!".to_string();
-                            // Assume Python is installed after successful installation (like rustitles does)
-                            self.python_installed = true;
-                            self.python_version = Some("Python 3.x (installed)".to_string());
-                        }
-                        Err(e) => {
-                            self.status = format!("Python installation failed: {}", e);
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     /// Start dependencies installation
     pub fn start_dependencies_install(&mut self) {
         println!("GUI: start_dependencies_install called");
         self.installing_dependencies = true;
+        self.dependencies_install_error = None;
         self.status = "Installing YapBot Dependencies...".to_string();
 
         // Clone the result Arc for the thread
@@ -393,11 +349,13 @@ impl YapBotInstaller {
                             let _ = PythonManager::refresh_environment();
                         }
                         self.python_version = crate::python_manager::PythonManager::get_version();
-                        self.python_installed = self.python_version.is_some();
+                        self.python_installed = self.python_version.as_deref()
+                            .map_or(false, crate::python_manager::PythonManager::is_supported);
                         self.status = "✅ Python installed successfully!".to_string();
                         
-                        // Mark that we should start dependencies installation
-                        should_start_dependencies = true;
+                        // Only continue if `python` now resolves to a supported version;
+                        // otherwise Step 1 shows the install button again
+                        should_start_dependencies = self.python_installed;
                     }
                     Err(e) => {
                         self.status = format!("❌ Python install failed: {}", e);
@@ -419,6 +377,7 @@ impl YapBotInstaller {
                     }
                     Err(e) => {
                         self.status = format!("❌ Dependencies install failed: {}", e);
+                        self.dependencies_install_error = Some(e);
                     }
                 }
             }
@@ -437,37 +396,6 @@ impl YapBotInstaller {
 } 
 
 impl YapBotInstaller {
-    /// Ensure denied_users always includes main and bot channel names, but only the full name and only once, and append on blur
-    pub fn update_denied_users_on_blur(&mut self, _prev_main: &str, prev_bot: &str) {
-        let mut users: Vec<String> = self.denied_users
-            .split(',')
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .collect();
-        let mut changed = false;
-        // Remove any previous bot name
-        if !prev_bot.is_empty() {
-            users.retain(|u| !u.eq_ignore_ascii_case(prev_bot));
-        }
-        // Append current bot name if not empty and not already present
-        let bot_name = &self.bot_channel_name;
-        if !bot_name.is_empty() && !users.iter().any(|u| u.eq_ignore_ascii_case(bot_name)) {
-            users.push(bot_name.clone());
-            changed = true;
-        }
-        if changed {
-            self.denied_users = users.join(", ");
-        }
-    }
-
-    /// Sync denied_users_list from denied_users string
-    pub fn sync_denied_users_list(&mut self) {
-        self.denied_users_list = self.denied_users
-            .split(',')
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .collect();
-    }
     /// Sync denied_users string from denied_users_list
     pub fn sync_denied_users_string(&mut self) {
         self.denied_users = self.denied_users_list
@@ -551,29 +479,6 @@ impl YapBotInstaller {
 pub static VERSION_PTR: Lazy<Arc<Mutex<(Option<String>, Option<String>, bool)>>> = Lazy::new(|| {
     Arc::new(Mutex::new((None, None, false)))
 });
-
-// Utility: Recursively copy a directory
-pub fn copy_dir_all(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
-    std::fs::create_dir_all(dst)?;
-    for entry in std::fs::read_dir(src)? {
-        let entry = entry?;
-        let ty = entry.file_type()?;
-        let dest_file = dst.join(entry.file_name());
-        if ty.is_dir() {
-            copy_dir_all(&entry.path(), &dest_file)?;
-        } else {
-            let file_name = entry.file_name();
-            let file_name_str = file_name.to_string_lossy();
-            if (file_name_str == "Database.py" || file_name_str.ends_with(".db")) && dest_file.exists() {
-                println!("[YapBotInstaller] Skipped existing {} at {}", file_name_str, dest_file.display());
-                continue;
-            }
-            std::fs::copy(entry.path(), &dest_file)?;
-            println!("[YapBotInstaller] Copied file: {} -> {}", entry.path().display(), dest_file.display());
-        }
-    }
-    Ok(())
-}
 
 // Utility: Edit Settings.py with user info
 pub fn edit_settings_py(

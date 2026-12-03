@@ -26,14 +26,33 @@ use windows::Win32::UI::WindowsAndMessaging::{SendMessageTimeoutW, HWND_BROADCAS
 #[cfg(not(windows))]
 use dirs;
 
+/// Python commands to try, in order. On Windows the bot always launches plain `python`,
+/// so detection and pip must use that same interpreter.
+#[cfg(windows)]
+const PYTHON_CMDS: &[&str] = &["python"];
+#[cfg(not(windows))]
+const PYTHON_CMDS: &[&str] = &["python3", "python", "py"];
+
+/// Oldest Python 3 minor version the bot's dependencies still install on. Current nltk needs
+/// 3.10+, but pip falls back to older nltk releases (with punkt_tab) that support 3.9.
+pub const MIN_PYTHON_MINOR: u32 = 9;
+
 /// Python installation and management utilities
 pub struct PythonManager;
 
 impl PythonManager {
+    /// True if a `get_version` string such as "Python 3.12.4" meets `MIN_PYTHON_MINOR`
+    pub fn is_supported(version: &str) -> bool {
+        version
+            .strip_prefix("Python 3.")
+            .and_then(|rest| rest.split('.').next())
+            .and_then(|minor| minor.parse::<u32>().ok())
+            .map_or(false, |minor| minor >= MIN_PYTHON_MINOR)
+    }
+
     /// Check if Python is installed and return its version
     pub fn get_version() -> Option<String> {
-        // On Linux, check python3 first, then python, then py
-        for cmd in &["python3", "python", "py"] {
+        for cmd in PYTHON_CMDS {
             if let Ok(output) = Self::run_command_hidden(cmd, &["--version"], &std::collections::HashMap::new()) {
                 if output.status.success() {
                     let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
@@ -68,7 +87,7 @@ impl PythonManager {
     /// Download Python installer (Windows only)
     #[cfg(windows)]
     pub fn download_installer() -> io::Result<PathBuf> {
-        let url = "https://www.python.org/ftp/python/3.13.5/python-3.13.5-amd64.exe";
+        let url = "https://www.python.org/ftp/python/3.14.10/python-3.14.10-amd64.exe";
         let response = reqwest::blocking::get(url).map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
 
         let temp_dir = env::temp_dir();
@@ -204,18 +223,12 @@ impl PythonManager {
             return Err(format!("Failed to write requirements.txt to temp: {}", e));
         }
         let requirements_url = req_path.to_str().unwrap();
-        let pip_commands = ["pip", "pip3", "python", "py"];
+        // Use `python -m pip` so packages land in the interpreter the bot runs,
+        // not whichever pip.exe happens to be first on PATH.
         let mut last_error = String::new();
-        for pip_cmd in &pip_commands {
-            let mut command = if *pip_cmd == "python" || *pip_cmd == "py" {
-                let mut cmd = std::process::Command::new(pip_cmd);
-                cmd.args(["-m", "pip", "install", "-r", requirements_url]);
-                cmd
-            } else {
-                let mut cmd = std::process::Command::new(pip_cmd);
-                cmd.args(["install", "-r", requirements_url]);
-                cmd
-            };
+        for pip_cmd in PYTHON_CMDS {
+            let mut command = std::process::Command::new(pip_cmd);
+            command.args(["-m", "pip", "install", "-r", requirements_url]);
             command.stdout(std::process::Stdio::piped());
             command.stderr(std::process::Stdio::piped());
             #[cfg(windows)]
@@ -240,7 +253,7 @@ impl PythonManager {
                             ["-c", "import nltk; nltk.download('punkt_tab'); nltk.download('punkt')"],
                         ];
                         let mut nltk_success = false;
-                        for py in ["python", "py", "python3"] {
+                        for py in PYTHON_CMDS {
                             for args in &python_cmds {
                                 let mut cmd = std::process::Command::new(py);
                                 cmd.args(args);

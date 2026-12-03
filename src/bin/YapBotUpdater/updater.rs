@@ -181,15 +181,6 @@ pub async fn download_file(
     Ok(())
 }
 
-/// Replace an existing file with a new one (move or copy over).
-pub fn replace_file(
-    _src: &PathBuf,
-    _dest: &PathBuf,
-) -> Result<(), UpdateError> {
-    // TODO: Implement file replacement logic
-    Ok(())
-}
-
 /// Main update function: downloads and replaces all required files.
 pub async fn perform_update(
     mut progress_callback: impl FnMut(UpdateProgress) + Send + Sync,

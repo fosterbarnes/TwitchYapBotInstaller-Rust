@@ -47,7 +47,7 @@ class MarkovChain:
         self.prev_message_t = 0
         self._enabled = True
         # This regex should detect similar phrases as links as Twitch does
-        self.link_regex = re.compile("\w+\.[a-z]{2,}")
+        self.link_regex = re.compile(r"\w+\.[a-z]{2,}")
         # List of moderators used in blacklist modification, includes broadcaster
         self.mod_list = []
         self.set_blacklist()
@@ -573,7 +573,7 @@ class MarkovChain:
             logger.info("Help message sent.")
             try:
                 self.ws.send_message("Learn how this bot generates sentences here: https://github.com/CubieDev/TwitchMarkovChain#how-it-works")
-            except socket.OSError as error:
+            except OSError as error:
                 logger.warning(f"[OSError: {error}] upon sending help message. Ignoring.")
 
     def send_automatic_generation_message(self) -> None:
@@ -591,7 +591,7 @@ class MarkovChain:
                 # Try to send a message. Just log a warning on fail
                 try:
                     self.ws.send_message(sentence)
-                except socket.OSError as error:
+                except OSError as error:
                     logger.warning(f"[OSError: {error}] upon sending automatic generation message. Ignoring.")
             else:
                 logger.info("Attempted to output automatic generation message, but there is not enough learned information yet.")
@@ -607,7 +607,7 @@ class MarkovChain:
                 logger.info(sentence)
                 try:
                     self.ws.send_message(sentence)
-                except socket.OSError as error:
+                except OSError as error:
                     logger.warning(f"[OSError: {error}] upon sending randomized generation message. Ignoring.")
             else:
                 logger.info("Attempted to output randomized generation message, but there is not enough learned information yet.")

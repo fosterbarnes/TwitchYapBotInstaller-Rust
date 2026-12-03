@@ -83,8 +83,9 @@ fn default_randomized_generation_timer_max() -> i32 {
     DEFAULT_RANDOMIZED_TIMER_MAX
 }
 
+/// The "Updated to vX" popup only shows when the Update Now button sets this to true
 fn default_first_launch() -> bool {
-    true
+    false
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -542,7 +543,7 @@ impl SettingsDialog {
                 }
             }
         }
-        true // Default to true if file doesn't exist or field not found
+        default_first_launch() // Missing field means a fresh install, not an update
     }
 
     /// Gets the appdata settings path

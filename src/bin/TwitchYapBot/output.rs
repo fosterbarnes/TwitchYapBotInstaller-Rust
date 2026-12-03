@@ -6,6 +6,15 @@ use eframe::egui;
 use crate::gui::TwitchYapBotApp;
 use std::collections::VecDeque;
 use crate::log_and_print;
+use once_cell::sync::Lazy;
+use regex::Regex;
+
+/// A bot log line: `[MM/DD/YYYY - HH:MM:SS]: message`
+static LOG_RE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"^\[(\d{2})/(\d{2})/(\d{4}) - (\d{2}):(\d{2}):(\d{2})\]: (.+)$").unwrap());
+/// The `[MM/DD/YYYY - HH:MM:SS]:` timecode inside a line
+static TIMECODE_RE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"(\[\d{2}/\d{2}/\d{4} - \d{2}:\d{2}:\d{2}\]:)").unwrap());
 
 pub fn render_output_log(app: &mut TwitchYapBotApp, ctx: &egui::Context, _frame: &mut eframe::Frame) {
     egui::CentralPanel::default().show(ctx, |ui| {
@@ -112,24 +121,34 @@ pub fn render_output_log(app: &mut TwitchYapBotApp, ctx: &egui::Context, _frame:
         ui.painter().hline(
             panel_rect.left()..=panel_rect.right(),
             sep_y,
-            egui::Stroke::new(1.0, egui::Color32::DARK_GRAY),
+            egui::Stroke::new(1.0_f32, egui::Color32::DARK_GRAY),
         );
         ui.add_space(sep_y - ui.cursor().top() + 8.0); // move cursor below separator
         // Output log
         if app.show_output_log || app.output_log_fade_animating || app.output_log_fade_anim > 0.0 {
             let scroll_id = ui.make_persistent_id("output_scroll_area");
-            let mut num_displayed = 0;
-            let mut end_rect = None;
-            egui::ScrollArea::vertical().id_source(scroll_id).auto_shrink([false; 2]).show(ui, |ui| {
+            // stick_to_bottom follows new lines while scrolled to the bottom, stops when the user
+            // scrolls up, and resumes once they scroll back down
+            egui::ScrollArea::vertical()
+                .id_source(scroll_id)
+                .auto_shrink([false; 2])
+                .stick_to_bottom(true)
+                .show(ui, |ui| {
                 let lines: VecDeque<String> = {
                     let guard = app.output_lines.lock().unwrap();
                     guard.clone()
                 };
                 let websocket_marker = "[TwitchWebsocket.TwitchWebsocket] [INFO    ] - Attempting to initialize websocket connection.";
-                if app.marker_index.is_none() {
-                    app.marker_index = lines.iter().position(|line| line.contains(websocket_marker));
-                }
-                let start = app.marker_index.unwrap_or(usize::MAX);
+                // The log is capped, so old lines drop off the front and indexes shift: look the
+                // marker up each frame. Once it has dropped off, every remaining line came after it.
+                let start = match lines.iter().position(|line| line.contains(websocket_marker)) {
+                    Some(index) => {
+                        app.marker_seen = true;
+                        index
+                    }
+                    None if app.marker_seen => 0,
+                    None => usize::MAX,
+                };
                 let mut seen = std::collections::HashSet::new();
                 let display_lines: Vec<String> = if start < lines.len() {
                     let after_marker: Vec<&String> = lines.iter().skip(start).collect();
@@ -141,7 +160,7 @@ pub fn render_output_log(app: &mut TwitchYapBotApp, ctx: &egui::Context, _frame:
                 } else {
                     vec![]
                 };
-                let log_re = regex::Regex::new(r"^\[(\d{2})/(\d{2})/(\d{4}) - (\d{2}):(\d{2}):(\d{2})\]: (.+)$").unwrap();
+                let log_re = &*LOG_RE;
                 let n = display_lines.len().max(1) as f32;
                 for (i, line) in display_lines.iter().enumerate() {
                     if !seen.insert(line) {
@@ -150,12 +169,6 @@ pub fn render_output_log(app: &mut TwitchYapBotApp, ctx: &egui::Context, _frame:
                     if line.contains("Fetching mod list...") ||
                        line.contains("Unrecognized command: /mods") ||
                        line.contains("Unrecognized command: /w") {
-                        continue;
-                    }
-                    if line.contains("SyntaxWarning: invalid escape sequence '\\w'") && line.contains("MarkovChainBot.py") {
-                        continue;
-                    }
-                    if line.contains("self.link_regex = re.compile(\"\\w+\\.[a-z]{2,}\")") {
                         continue;
                     }
                     // Calculate opacity for this line
@@ -169,8 +182,7 @@ pub fn render_output_log(app: &mut TwitchYapBotApp, ctx: &egui::Context, _frame:
                     };
                     let opacity = (fade * 255.0).round() as u8;
                     if line.contains("[TwitchWebsocket.TwitchWebsocket] [INFO    ] - Attempting to initialize websocket connection.") {
-                        let timecode_re = regex::Regex::new(r"(\[\d{2}/\d{2}/\d{4} - \d{2}:\d{2}:\d{2}\]:)").unwrap();
-                        if let Some(cap) = timecode_re.captures(line) {
+                        if let Some(cap) = TIMECODE_RE.captures(line) {
                             let formatted = format!("{} Yap Bot is initializing websocket connection...", &cap[1]);
                             let rich = egui::RichText::new(formatted)
                                 .font(egui::FontId::new(13.0, egui::FontFamily::Name("consolas".into())))
@@ -182,7 +194,6 @@ pub fn render_output_log(app: &mut TwitchYapBotApp, ctx: &egui::Context, _frame:
                                 .color(egui::Color32::from_rgba_unmultiplied(255, 255, 255, opacity));
                             ui.label(rich);
                         }
-                        num_displayed += 1;
                         continue;
                     }
                     let rich = if let Some(caps) = log_re.captures(line) {
@@ -313,26 +324,8 @@ pub fn render_output_log(app: &mut TwitchYapBotApp, ctx: &egui::Context, _frame:
                     } else {
                         ui.label(rich);
                     }
-                    num_displayed += 1;
                 }
-                let end_resp = ui.label(egui::RichText::new("").font(egui::FontId::new(1.0, egui::FontFamily::Monospace)));
-                if app.auto_scroll && num_displayed > app.last_num_displayed {
-                    end_resp.scroll_to_me(Some(egui::Align::BOTTOM));
-                }
-                end_rect = Some(end_resp.rect);
             });
-            let at_bottom = if let Some(rect) = end_rect {
-                let clip_bottom = ctx.input(|i| i.screen_rect().bottom());
-                (rect.bottom() - clip_bottom).abs() < 5.0 || rect.bottom() < clip_bottom
-            } else {
-                true
-            };
-            if at_bottom {
-                app.auto_scroll = true;
-            } else {
-                app.auto_scroll = false;
-            }
-            app.last_num_displayed = num_displayed;
         }
     });
 } 

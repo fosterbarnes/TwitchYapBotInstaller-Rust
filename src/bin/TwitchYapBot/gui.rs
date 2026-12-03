@@ -76,6 +76,8 @@ pub fn setup_fonts_and_theme(ctx: &egui::Context) {
         egui::FontFamily::Name("murder_font".into()),
         vec!["murder_font".to_owned()]
     );
+    // Phosphor icon font for the toolbar icon buttons (crisp at any display scale)
+    egui_phosphor::add_to_fonts(&mut fonts, egui_phosphor::Variant::Regular);
     ctx.set_fonts(fonts);
     let mut visuals = egui::Visuals::dark();
     visuals.override_text_color = Some(egui::Color32::from_rgb(248, 248, 242));         // #f8f8f2
@@ -95,9 +97,8 @@ pub fn setup_fonts_and_theme(ctx: &egui::Context) {
 pub struct TwitchYapBotApp {
     pub output_lines: Arc<Mutex<VecDeque<String>>>,
     pub rx: Option<Receiver<String>>,
-    pub marker_index: Option<usize>,
-    pub auto_scroll: bool,
-    pub last_num_displayed: usize,
+    /// The websocket-start marker has appeared in the output log since the bot last (re)started
+    pub marker_seen: bool,
     pub child: Option<Arc<Mutex<std::process::Child>>>,
     pub child_pid: Option<u32>,
     pub settings_dialog: SettingsDialog,
@@ -139,14 +140,13 @@ impl TwitchYapBotApp {
         // Log the start of the Twitch Yap Bot run
         log_and_print!("--- Twitch Yap Bot Run ---");
         
-        let output_lines = Arc::new(Mutex::new(VecDeque::with_capacity(200)));
+        let output_lines = Arc::new(Mutex::new(VecDeque::with_capacity(MAX_OUTPUT_LINES)));
         let (bot_tx, bot_rx) = mpsc::channel();
-        let output_lines_clone = output_lines.clone();
-        
+
         // Start the Python bot
         let (child_sender, child_receiver) = mpsc::channel();
         std::thread::spawn(move || {
-            let (child_arc, pid) = run_markov_chain_bot(bot_tx, output_lines_clone);
+            let (child_arc, pid) = run_markov_chain_bot(bot_tx);
             let _ = child_sender.send((child_arc, pid));
         });
         let (child, child_pid) = child_receiver.recv().unwrap_or((None, None));
@@ -244,9 +244,7 @@ impl TwitchYapBotApp {
         Self {
             output_lines,
             rx: Some(bot_rx),
-            marker_index: None,
-            auto_scroll: true,
-            last_num_displayed: 0,
+            marker_seen: false,
             child,
             child_pid,
             settings_dialog: SettingsDialog::new(),
@@ -447,8 +445,8 @@ impl App for TwitchYapBotApp {
                 .fixed_size(popup_size)
                 .show(ctx, |ui| {
                     ui.vertical(|ui| {
-                        // Read the first launch message from embedded file
-                        let message_text = include_str!("firstLaunchMessage.txt");
+                        // Read the update message from embedded file
+                        let message_text = include_str!("updateMessage.txt");
                         
                         // Parse and display the message with clickable URLs
                         self.render_message_with_links(ui, message_text);
@@ -466,13 +464,8 @@ impl App for TwitchYapBotApp {
         }
         // Poll for new output
         if let Some(rx) = &self.rx {
-            let websocket_marker = "[TwitchWebsocket.TwitchWebsocket] [INFO    ] - Attempting to initialize websocket connection.";
             while let Ok(line) = rx.try_recv() {
-                push_log_line(self.output_lines.clone(), line);
-                if self.marker_index.is_none() {
-                    let lines = self.output_lines.lock().unwrap();
-                    self.marker_index = lines.iter().position(|line| line.contains(websocket_marker));
-                }
+                push_log_line(&self.output_lines, line);
                 ctx.request_repaint();
             }
         }
@@ -538,10 +531,14 @@ impl TwitchYapBotApp {
 
 }
 
-// Helper function to add a log line to the ring buffer
-pub fn push_log_line(buffer: Arc<Mutex<VecDeque<String>>>, line: String) {
+/// Most lines kept in the output log; the view shows at most this many anyway.
+pub const MAX_OUTPUT_LINES: usize = 200;
+
+/// Adds a line to the output log, dropping the oldest once it holds `MAX_OUTPUT_LINES`.
+/// Every write to `output_lines` goes through here so the log stays bounded.
+pub fn push_log_line(buffer: &Mutex<VecDeque<String>>, line: String) {
     let mut buf = buffer.lock().unwrap();
-    if buf.len() == buf.capacity() {
+    while buf.len() >= MAX_OUTPUT_LINES {
         buf.pop_front();
     }
     buf.push_back(line);

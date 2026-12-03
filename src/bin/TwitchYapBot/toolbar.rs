@@ -3,7 +3,7 @@
 //! This module is responsible for rendering the title, version, update check, and main toolbar buttons for the TwitchYapBot GUI.
 
 use eframe::egui;
-use crate::gui::{TwitchYapBotApp, is_sound_enabled};
+use crate::gui::{TwitchYapBotApp, is_sound_enabled, push_log_line};
 use crate::buttons;
 use crate::bot_manager;
 use std::io::Read;
@@ -35,7 +35,7 @@ fn draw_spinner(ui: &mut egui::Ui, color: egui::Color32) {
         let angle2 = start_angle + (i + 1) as f32 * angle_step;
         let p1 = center + egui::vec2(radius * angle1.cos(), radius * angle1.sin());
         let p2 = center + egui::vec2(radius * angle2.cos(), radius * angle2.sin());
-        painter.line_segment([p1, p2], egui::Stroke::new(2.0, color));
+        painter.line_segment([p1, p2], egui::Stroke::new(2.0_f32, color));
     }
 }
 
@@ -57,7 +57,7 @@ pub fn render_toolbar(app: &mut TwitchYapBotApp, ctx: &egui::Context, _frame: &m
     if let Some(result) = update_result {
         app.updating = false;
         // Debug log: result received
-        app.output_lines.lock().unwrap().push_back(format!("[DEBUG] Update result received: {:?}", result));
+        push_log_line(&app.output_lines, format!("[DEBUG] Update result received: {:?}", result));
         match result {
             Ok(()) => {
                 // Success: launch updater and exit
@@ -75,7 +75,7 @@ pub fn render_toolbar(app: &mut TwitchYapBotApp, ctx: &egui::Context, _frame: &m
                 use chrono::Local;
                 let now = Local::now();
                 let timestamp = now.format("[%m/%d/%Y - %H:%M:%S]:");
-                app.output_lines.lock().unwrap().push_back(format!("{} ERROR: {}", timestamp, err));
+                push_log_line(&app.output_lines, format!("{} ERROR: {}", timestamp, err));
             }
         }
         // Clear the channel after use
@@ -272,7 +272,7 @@ pub fn render_toolbar(app: &mut TwitchYapBotApp, ctx: &egui::Context, _frame: &m
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 // Settings cog (rightmost button)
                 let icon_size = 45.0;
-                let icon_resp = ui.add_sized([icon_size, icon_size], buttons::settings_cog_button(ctx, icon_size)).on_hover_text("Settings");
+                let icon_resp = buttons::add_centered_icon_button(ui, buttons::settings_cog_button(icon_size), icon_size).on_hover_text("Settings");
                 if icon_resp.clicked() {
                     let exe = std::env::current_exe().unwrap();
                     let mut cmd = std::process::Command::new(exe);
@@ -284,7 +284,7 @@ pub fn render_toolbar(app: &mut TwitchYapBotApp, ctx: &egui::Context, _frame: &m
                 }
                 ui.add_space(8.0);
                 // Minimize to tray button (left of settings button)
-                let minimize_resp = ui.add_sized([icon_size, icon_size], buttons::minimize_to_tray_button(ctx, icon_size)).on_hover_text("Minimize to Tray");
+                let minimize_resp = buttons::add_centered_icon_button(ui, buttons::minimize_to_tray_button(icon_size), icon_size).on_hover_text("Minimize to Tray");
                 if minimize_resp.clicked() {
                     // Always launch tray app when user clicks the tray button, regardless of launch method
                     log_and_print!("[GUI] Minimize to tray button pressed - launching YapBotTray.exe");
@@ -437,7 +437,7 @@ pub fn render_toolbar(app: &mut TwitchYapBotApp, ctx: &egui::Context, _frame: &m
                                 Some(e) => format!("{} ERROR: Could not connect to Python bot on 127.0.0.1:8765 after 2 seconds: {}", timestamp, e),
                                 None => format!("{} ERROR: Could not connect to Python bot on 127.0.0.1:8765 after 2 seconds (unknown error)", timestamp),
                             };
-                            output_lines.lock().unwrap().push_back(err_msg);
+                            push_log_line(&output_lines, err_msg);
                         }
                         let trigger_messages = [
                             "(manual trigger) YAP YAP YAP YAP YAP",
@@ -453,7 +453,7 @@ pub fn render_toolbar(app: &mut TwitchYapBotApp, ctx: &egui::Context, _frame: &m
                         ];
                         let mut rng = rand::thread_rng();
                         let msg = trigger_messages[rng.gen_range(0..trigger_messages.len())];
-                        output_lines.lock().unwrap().push_back(format!("{} {}", timestamp, msg));
+                        push_log_line(&output_lines, format!("{} {}", timestamp, msg));
                     });
                 }
             });

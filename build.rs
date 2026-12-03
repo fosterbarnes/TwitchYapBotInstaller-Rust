@@ -4,31 +4,21 @@ fn main() {
     use std::fs::{self, File};
     use std::io::Write;
     use std::path::Path;
-    let exe = env::var("CARGO_BIN_NAME").unwrap_or_default();
-    let mut res = winres::WindowsResource::new();
-    if exe == "TwitchYapBot" {
-        res.set_icon("resources/icon/yap_icon_purple.ico");
-        res.set("FileDescription", "Twitch Yap Bot");
-        res.set("ProductName", "Twitch Yap Bot");
-        res.set("OriginalFilename", "TwitchYapBot.exe");
-    } else if exe == "YapBotInstaller" {
-        res.set_icon("resources/icon/yap_icon_green.ico");
-        res.set("FileDescription", "Yap Bot Installer");
-        res.set("ProductName", "Yap Bot Installer");
-        res.set("OriginalFilename", "YapBotInstaller.exe");
-    } else if exe == "YapBotUpdater" {
-        res.set_icon("resources/icon/yap_icon_blue.ico");
-        res.set("FileDescription", "Yap Bot Updater");
-        res.set("ProductName", "Yap Bot Updater");
-        res.set("OriginalFilename", "YapBotUpdater.exe");
-    } else if exe == "YapBotTray" {
-        res.set_icon("resources/icon/yap_icon_purple.ico");
-        res.set("FileDescription", "Yap Bot Tray");
-        res.set("ProductName", "Yap Bot Tray");
-        res.set("OriginalFilename", "YapBotTray.exe");
+    println!("cargo:rerun-if-changed=resources/icon");
+    println!("cargo:rerun-if-changed=resources/sound");
+
+    // One build script serves every binary, so each icon is linked only into the bins named here
+    let icons: [(&str, &[&str]); 3] = [
+        ("resources/icon/yap_icon_purple.rc", &["TwitchYapBot", "YapBotTray"]),
+        ("resources/icon/yap_icon_green.rc", &["YapBotInstaller"]),
+        ("resources/icon/yap_icon_blue.rc", &["YapBotUpdater"]),
+    ];
+    for (rc, bins) in icons {
+        embed_resource::compile_for(rc, bins, embed_resource::NONE)
+            .manifest_optional()
+            .expect("failed to compile Windows resources");
     }
-    res.compile().unwrap();
-    
+
     // Only hide console in release builds
     if std::env::var("PROFILE").unwrap() == "release" {
         println!("cargo:rustc-link-arg=/SUBSYSTEM:WINDOWS");

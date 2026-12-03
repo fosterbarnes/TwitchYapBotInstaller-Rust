@@ -228,7 +228,7 @@ impl YapBotInstaller {
             let angle2 = start_angle + (i + 1) as f32 * angle_step;
             let p1 = center + egui::vec2(radius * angle1.cos(), radius * angle1.sin());
             let p2 = center + egui::vec2(radius * angle2.cos(), radius * angle2.sin());
-            painter.line_segment([p1, p2], egui::Stroke::new(2.0, color));
+            painter.line_segment([p1, p2], egui::Stroke::new(2.0_f32, color));
         }
     }
 
@@ -413,6 +413,14 @@ impl YapBotInstaller {
                                         ui.label(egui::RichText::new("Yap Bot Dependencies are installed.").size(13.0));
                                         ui.add_space(15.0);
                                     });
+                                } else if let Some(err) = self.dependencies_install_error.clone() {
+                                    ui.label(egui::RichText::new(format!("❌ Dependencies install failed: {}", err))
+                                        .size(13.0)
+                                        .color(egui::Color32::from_rgb(255, 85, 85)));
+                                    ui.add_space(5.0);
+                                    if ui.button("Retry").clicked() {
+                                        self.start_dependencies_install();
+                                    }
                                 } else {
                                     ui.horizontal(|ui| {
                                         ui.label(egui::RichText::new("📦").size(13.0).color(egui::Color32::from_rgb(139, 233, 253)));
@@ -421,7 +429,15 @@ impl YapBotInstaller {
                                 }
                             }
                         } else {
-                            ui.label(egui::RichText::new("❌ Python not found. Yap Bot depends on Python to work properly. Please click the install button below:").size(13.0));
+                            let message = match self.get_python_version() {
+                                Some(version) => format!(
+                                    "❌ {} is too old. Yap Bot needs Python 3.{} or newer. Please click the install button below:",
+                                    version,
+                                    crate::python_manager::MIN_PYTHON_MINOR
+                                ),
+                                None => "❌ Python not found. Yap Bot depends on Python to work properly. Please click the install button below:".to_string(),
+                            };
+                            ui.label(egui::RichText::new(message).size(13.0));
                             ui.add_space(5.0);
                             #[cfg(windows)]
                             if ui.button("Install Python").clicked() {
@@ -441,7 +457,7 @@ impl YapBotInstaller {
                 if settings.is_complete() {
                     self.step2_visible = true; // ensure Step 2 is shown
                     self.step2_open = false;   // but collapsed
-                    self.step3_visible = false;
+                    self.step3_visible = true; // Step 3 is also done: shown collapsed
                     self.step4_visible = true;
                     self.step1_open = false;
                     self.step3_open = false;
@@ -595,208 +611,206 @@ impl YapBotInstaller {
                 ui.add_space(12.0);
             }
         }
-        // Step 3: YapBot Configuration
-        let open3 = if self.step3_just_changed {
-            self.step3_just_changed = false;
-            Some(self.step3_open)
-        } else {
-            None
-        };
-        let response3 = egui::CollapsingHeader::new(
-            egui::RichText::new("Step 3: Yap Bot Configuration")
-                .font(egui::FontId::new(16.0, egui::FontFamily::Name("consolas_titles".into())))
-                .color(egui::Color32::from_rgb(189, 147, 249))
-        )
-            .open(open3)
-            .show(ui, |ui| {
-                ui.add_space(5.0);
-                // Step 3 instructional text
-                ui.label(egui::RichText::new("Now we need to configure Yap Bot. Please enter all required info and settings").size(13.0));
-                ui.add_space(10.0);
-                let field_width = ui.available_width() - 32.0;
-                let consolas_font = egui::FontId::new(13.0, egui::FontFamily::Name("consolas".into()));
-                // Copy previous values to locals to avoid borrow checker issues
-                // Remove these unused variables:
-                // let prev_main = self.prev_main_channel_name.clone();
-                // let prev_bot = self.prev_bot_channel_name.clone();
-                // Main Channel Name
-                ui.label(egui::RichText::new("Main Channel Name (The account you stream on):").size(13.0));
-                ui.add_space(3.0);
-                // For main channel name:
-                let row_height = 23.0;
-                let input_width = (field_width.max(100.0) - 36.0) * 0.25;
-                ui.add_sized([
-                    input_width, row_height
-                ], egui::TextEdit::singleline(&mut self.main_channel_name)
-                    .font(consolas_font.clone())
-                    .min_size(egui::vec2(input_width, row_height))
-                    .margin(egui::Margin::symmetric(8.0, 4.0)));
-                ui.add_space(6.0);
-                // After the main channel name field in Step 3 UI:
-                if !self.main_channel_name.trim().is_empty() && !self.bot_channel_name.trim().is_empty() && self.main_channel_name.trim().eq_ignore_ascii_case(self.bot_channel_name.trim()) {
-                    ui.label(egui::RichText::new("Using your main account for Yap Bot will cause issues").color(egui::Color32::from_rgb(255, 85, 85)).size(13.0));
+        // Step 3: YapBot Configuration (shown once a valid token is pasted in Step 2)
+        if self.step3_visible {
+            let open3 = if self.step3_just_changed {
+                self.step3_just_changed = false;
+                Some(self.step3_open)
+            } else {
+                None
+            };
+            let response3 = egui::CollapsingHeader::new(
+                egui::RichText::new("Step 3: Yap Bot Configuration")
+                    .font(egui::FontId::new(16.0, egui::FontFamily::Name("consolas_titles".into())))
+                    .color(egui::Color32::from_rgb(189, 147, 249))
+            )
+                .open(open3)
+                .show(ui, |ui| {
+                    ui.add_space(5.0);
+                    // Step 3 instructional text
+                    ui.label(egui::RichText::new("Now we need to configure Yap Bot. Please enter all required info and settings").size(13.0));
+                    ui.add_space(10.0);
+                    let field_width = ui.available_width() - 32.0;
+                    let consolas_font = egui::FontId::new(13.0, egui::FontFamily::Name("consolas".into()));
+                    // Main Channel Name
+                    ui.label(egui::RichText::new("Main Channel Name (The account you stream on):").size(13.0));
+                    ui.add_space(3.0);
+                    // For main channel name:
+                    let row_height = 23.0;
+                    let input_width = (field_width.max(100.0) - 36.0) * 0.25;
+                    ui.add_sized([
+                        input_width, row_height
+                    ], egui::TextEdit::singleline(&mut self.main_channel_name)
+                        .font(consolas_font.clone())
+                        .min_size(egui::vec2(input_width, row_height))
+                        .margin(egui::Margin::symmetric(8.0, 4.0)));
                     ui.add_space(6.0);
-                }
-                // Remove the Bot Channel Name label and text field from the UI entirely.
-                // Do not display or prompt for the bot channel name at all.
-                // Only add the detected bot channel name to the denied users bubble and settings, but do not show it as a separate field.
-                // Now render Denied Users textbox with the latest value
-                ui.label(egui::RichText::new("Denied Users (These users' chat messages will not be read. Add any additional chat bots to this list):").size(13.0));
-                ui.add_space(5.0);
-                // Input row: TextEdit + '+' button
-                ui.horizontal(|ui| {
-                    let row_height = 23.0;
-                    let input_width = (field_width.max(100.0) - 36.0) * 0.25;
-                    let denied_input_id = ui.make_persistent_id("denied_user_input");
-                    let input = ui.add_sized([
-                        input_width, row_height
-                    ], egui::TextEdit::singleline(&mut self.temp_denied_user_input)
-                    .font(consolas_font.clone())
-                        .min_size(egui::vec2(input_width, row_height))
-                        .margin(egui::Margin::symmetric(8.0, 4.0))
-                        .id(denied_input_id));
-                    let plus_btn_response = ui.add_sized([
-                        row_height, row_height
-                    ], egui::Button::new("").frame(true));
-                    // Draw a smaller plus sign in the center of the button
-                    let plus_rect = plus_btn_response.rect;
-                    let painter = ui.painter();
-                    let center = plus_rect.center();
-                    let plus_len = 4.0;
-                    let plus_thickness = 2.5;
-                    let plus_color = egui::Color32::WHITE;
-                    painter.line_segment([
-                        center + egui::vec2(-plus_len, 0.0),
-                        center + egui::vec2(plus_len, 0.0)
-                    ], egui::Stroke::new(plus_thickness, plus_color));
-                    painter.line_segment([
-                        center + egui::vec2(0.0, -plus_len),
-                        center + egui::vec2(0.0, plus_len)
-                    ], egui::Stroke::new(plus_thickness, plus_color));
-                    let mut should_refocus_denied = false;
-                    if (plus_btn_response.clicked() || (input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))) && !self.temp_denied_user_input.trim().is_empty() {
-                        let new_user = self.temp_denied_user_input.trim().to_string();
-                        if !self.denied_users_list.iter().any(|u| u.eq_ignore_ascii_case(&new_user)) {
-                            self.denied_users_list.push(new_user);
-                            self.sync_denied_users_string();
-                        }
-                        self.temp_denied_user_input.clear();
-                        should_refocus_denied = true;
+                    // After the main channel name field in Step 3 UI:
+                    if !self.main_channel_name.trim().is_empty() && !self.bot_channel_name.trim().is_empty() && self.main_channel_name.trim().eq_ignore_ascii_case(self.bot_channel_name.trim()) {
+                        ui.label(egui::RichText::new("Using your main account for Yap Bot will cause issues").color(egui::Color32::from_rgb(255, 85, 85)).size(13.0));
+                        ui.add_space(6.0);
                     }
-                    if should_refocus_denied {
-                        ui.memory_mut(|mem| mem.request_focus(denied_input_id));
+                    // Remove the Bot Channel Name label and text field from the UI entirely.
+                    // Do not display or prompt for the bot channel name at all.
+                    // Only add the detected bot channel name to the denied users bubble and settings, but do not show it as a separate field.
+                    // Now render Denied Users textbox with the latest value
+                    ui.label(egui::RichText::new("Denied Users (These users' chat messages will not be read. Add any additional chat bots to this list):").size(13.0));
+                    ui.add_space(5.0);
+                    // Input row: TextEdit + '+' button
+                    ui.horizontal(|ui| {
+                        let row_height = 23.0;
+                        let input_width = (field_width.max(100.0) - 36.0) * 0.25;
+                        let denied_input_id = ui.make_persistent_id("denied_user_input");
+                        let input = ui.add_sized([
+                            input_width, row_height
+                        ], egui::TextEdit::singleline(&mut self.temp_denied_user_input)
+                        .font(consolas_font.clone())
+                            .min_size(egui::vec2(input_width, row_height))
+                            .margin(egui::Margin::symmetric(8.0, 4.0))
+                            .id(denied_input_id));
+                        let plus_btn_response = ui.add_sized([
+                            row_height, row_height
+                        ], egui::Button::new("").frame(true));
+                        // Draw a smaller plus sign in the center of the button
+                        let plus_rect = plus_btn_response.rect;
+                        let painter = ui.painter();
+                        let center = plus_rect.center();
+                        let plus_len = 4.0;
+                        let plus_thickness: f32 = 2.5;
+                        let plus_color = egui::Color32::WHITE;
+                        painter.line_segment([
+                            center + egui::vec2(-plus_len, 0.0),
+                            center + egui::vec2(plus_len, 0.0)
+                        ], egui::Stroke::new(plus_thickness, plus_color));
+                        painter.line_segment([
+                            center + egui::vec2(0.0, -plus_len),
+                            center + egui::vec2(0.0, plus_len)
+                        ], egui::Stroke::new(plus_thickness, plus_color));
+                        let mut should_refocus_denied = false;
+                        if (plus_btn_response.clicked() || (input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))) && !self.temp_denied_user_input.trim().is_empty() {
+                            let new_user = self.temp_denied_user_input.trim().to_string();
+                            if !self.denied_users_list.iter().any(|u| u.eq_ignore_ascii_case(&new_user)) {
+                                self.denied_users_list.push(new_user);
+                                self.sync_denied_users_string();
+                            }
+                            self.temp_denied_user_input.clear();
+                            should_refocus_denied = true;
+                        }
+                        if should_refocus_denied {
+                            ui.memory_mut(|mem| mem.request_focus(denied_input_id));
+                        }
+                    });
+                    ui.add_space(8.0);
+                    // Bubble list of denied users
+                    let bubble_height = 18.0;
+                    let font_id = egui::FontId::new(13.0, egui::FontFamily::Proportional);
+                    let bot_name = self.bot_channel_name.trim();
+                    if let Some(idx) = bubble_list_ui(
+                        ui,
+                        &mut self.denied_users_list,
+                        if !bot_name.is_empty() { Some(bot_name) } else { None },
+                        bubble_height,
+                        font_id.clone(),
+                        egui::Color32::from_rgb(224, 224, 224),
+                        egui::Color32::BLACK,
+                    ) {
+                        self.denied_users_list.remove(idx);
+                        self.sync_denied_users_string();
+                    }
+                    ui.add_space(5.0);
+                    // Add bubble logic for generate commands, similar to denied users
+                    ui.label(egui::RichText::new("Generate Commands (Comma-separated. These are the commands that will have Yap Bot write a message):").size(13.0));
+                    ui.add_space(5.0);
+                    ui.horizontal(|ui| {
+                        let row_height = 23.0;
+                        let input_width = (field_width.max(100.0) - 36.0) * 0.25;
+                        let generate_input_id = ui.make_persistent_id("generate_command_input");
+                        let input = ui.add_sized([
+                            input_width, row_height
+                        ], egui::TextEdit::singleline(&mut self.temp_generate_command_input)
+                        .font(consolas_font.clone())
+                            .min_size(egui::vec2(input_width, row_height))
+                            .margin(egui::Margin::symmetric(8.0, 4.0))
+                            .id(generate_input_id));
+                        let plus_btn_response = ui.add_sized([
+                            row_height, row_height
+                        ], egui::Button::new("").frame(true));
+                        // Draw a smaller plus sign in the center of the button
+                        let plus_rect = plus_btn_response.rect;
+                        let painter = ui.painter();
+                        let center = plus_rect.center();
+                        let plus_len = 4.0;
+                        let plus_thickness: f32 = 2.5;
+                        let plus_color = egui::Color32::WHITE;
+                        painter.line_segment([
+                            center + egui::vec2(-plus_len, 0.0),
+                            center + egui::vec2(plus_len, 0.0)
+                        ], egui::Stroke::new(plus_thickness, plus_color));
+                        painter.line_segment([
+                            center + egui::vec2(0.0, -plus_len),
+                            center + egui::vec2(0.0, plus_len)
+                        ], egui::Stroke::new(plus_thickness, plus_color));
+                        let mut should_refocus_generate = false;
+                        if (plus_btn_response.clicked() || (input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))) && !self.temp_generate_command_input.trim().is_empty() {
+                            let mut new_cmd = self.temp_generate_command_input.trim().to_string();
+                            if !new_cmd.starts_with('!') {
+                                new_cmd = format!("!{}", new_cmd);
+                            }
+                            if !self.generate_command_list.iter().any(|c| c.eq_ignore_ascii_case(&new_cmd)) {
+                                self.generate_command_list.push(new_cmd);
+                                self.sync_generate_command_string();
+                            }
+                            self.temp_generate_command_input.clear();
+                            should_refocus_generate = true;
+                        }
+                        if should_refocus_generate {
+                            ui.memory_mut(|mem| mem.request_focus(generate_input_id));
+                        }
+                    });
+                    ui.add_space(8.0);
+                    // Bubble list of generate commands
+                    if let Some(idx) = bubble_list_ui(
+                        ui,
+                        &mut self.generate_command_list,
+                        None,
+                        bubble_height,
+                        font_id,
+                        egui::Color32::from_rgb(224, 224, 224),
+                        egui::Color32::BLACK,
+                    ) {
+                        self.generate_command_list.remove(idx);
+                        self.sync_generate_command_string();
+                    }
+                    ui.add_space(5.0);
+                    // Cooldown
+                    ui.label(egui::RichText::new("Cooldown (Seconds):").size(13.0));
+                    ui.add_space(5.0);
+                    // For cooldown:
+                    ui.add_sized([
+                        input_width, row_height
+                    ], egui::TextEdit::singleline(&mut self.cooldown)
+                        .font(consolas_font.clone())
+                        .min_size(egui::vec2(input_width, row_height))
+                        .margin(egui::Margin::symmetric(8.0, 4.0)));
+                    ui.add_space(10.0);
+                    // Save & Continue button;
+                    let save_btn_width = self.last_token_btn_width.max(180.0); // fallback if not set
+                    if ui.add_sized([save_btn_width, 28.0], egui::Button::new("Save & Continue")).clicked() {
+                        println!("[YapBotInstaller] Step 3 values:");
+                        println!("  Main Channel Name: {}", self.main_channel_name);
+                        println!("  Denied Users: {}", self.denied_users);
+                        println!("  Cooldown: {}", self.cooldown);
+                        println!("  Generate Command: {}", self.generate_command);
+                        self.save_settings_to_file();
+                        self.show_step4();
+                        self.step3_open = false;
+                        self.step3_just_changed = true;
                     }
                 });
-                ui.add_space(8.0);
-                // Bubble list of denied users
-                let bubble_height = 18.0;
-                let font_id = egui::FontId::new(13.0, egui::FontFamily::Proportional);
-                let bot_name = self.bot_channel_name.trim();
-                if let Some(idx) = bubble_list_ui(
-                    ui,
-                    &mut self.denied_users_list,
-                    if !bot_name.is_empty() { Some(bot_name) } else { None },
-                    bubble_height,
-                    font_id.clone(),
-                    egui::Color32::from_rgb(224, 224, 224),
-                    egui::Color32::BLACK,
-                ) {
-                    self.denied_users_list.remove(idx);
-                    self.sync_denied_users_string();
-                }
-                ui.add_space(5.0);
-                // Add bubble logic for generate commands, similar to denied users
-                ui.label(egui::RichText::new("Generate Commands (Comma-separated. These are the commands that will have Yap Bot write a message):").size(13.0));
-                ui.add_space(5.0);
-                ui.horizontal(|ui| {
-                    let row_height = 23.0;
-                    let input_width = (field_width.max(100.0) - 36.0) * 0.25;
-                    let generate_input_id = ui.make_persistent_id("generate_command_input");
-                    let input = ui.add_sized([
-                        input_width, row_height
-                    ], egui::TextEdit::singleline(&mut self.temp_generate_command_input)
-                    .font(consolas_font.clone())
-                        .min_size(egui::vec2(input_width, row_height))
-                        .margin(egui::Margin::symmetric(8.0, 4.0))
-                        .id(generate_input_id));
-                    let plus_btn_response = ui.add_sized([
-                        row_height, row_height
-                    ], egui::Button::new("").frame(true));
-                    // Draw a smaller plus sign in the center of the button
-                    let plus_rect = plus_btn_response.rect;
-                    let painter = ui.painter();
-                    let center = plus_rect.center();
-                    let plus_len = 4.0;
-                    let plus_thickness = 2.5;
-                    let plus_color = egui::Color32::WHITE;
-                    painter.line_segment([
-                        center + egui::vec2(-plus_len, 0.0),
-                        center + egui::vec2(plus_len, 0.0)
-                    ], egui::Stroke::new(plus_thickness, plus_color));
-                    painter.line_segment([
-                        center + egui::vec2(0.0, -plus_len),
-                        center + egui::vec2(0.0, plus_len)
-                    ], egui::Stroke::new(plus_thickness, plus_color));
-                    let mut should_refocus_generate = false;
-                    if (plus_btn_response.clicked() || (input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))) && !self.temp_generate_command_input.trim().is_empty() {
-                        let mut new_cmd = self.temp_generate_command_input.trim().to_string();
-                        if !new_cmd.starts_with('!') {
-                            new_cmd = format!("!{}", new_cmd);
-                        }
-                        if !self.generate_command_list.iter().any(|c| c.eq_ignore_ascii_case(&new_cmd)) {
-                            self.generate_command_list.push(new_cmd);
-                            self.sync_generate_command_string();
-                        }
-                        self.temp_generate_command_input.clear();
-                        should_refocus_generate = true;
-                    }
-                    if should_refocus_generate {
-                        ui.memory_mut(|mem| mem.request_focus(generate_input_id));
-                    }
-                });
-                ui.add_space(8.0);
-                // Bubble list of generate commands
-                if let Some(idx) = bubble_list_ui(
-                    ui,
-                    &mut self.generate_command_list,
-                    None,
-                    bubble_height,
-                    font_id,
-                    egui::Color32::from_rgb(224, 224, 224),
-                    egui::Color32::BLACK,
-                ) {
-                    self.generate_command_list.remove(idx);
-                    self.sync_generate_command_string();
-                }
-                ui.add_space(5.0);
-                // Cooldown
-                ui.label(egui::RichText::new("Cooldown (Seconds):").size(13.0));
-                ui.add_space(5.0);
-                // For cooldown:
-                ui.add_sized([
-                    input_width, row_height
-                ], egui::TextEdit::singleline(&mut self.cooldown)
-                    .font(consolas_font.clone())
-                    .min_size(egui::vec2(input_width, row_height))
-                    .margin(egui::Margin::symmetric(8.0, 4.0)));
-                ui.add_space(10.0);
-                // Save & Continue button;
-                let save_btn_width = self.last_token_btn_width.max(180.0); // fallback if not set
-                if ui.add_sized([save_btn_width, 28.0], egui::Button::new("Save & Continue")).clicked() {
-                    println!("[YapBotInstaller] Step 3 values:");
-                    println!("  Main Channel Name: {}", self.main_channel_name);
-                    println!("  Denied Users: {}", self.denied_users);
-                    println!("  Cooldown: {}", self.cooldown);
-                    println!("  Generate Command: {}", self.generate_command);
-                    self.save_settings_to_file();
-                    self.show_step4();
-                    self.step3_open = false;
-                    self.step3_just_changed = true;
-                }
-            });
-        self.step3_open = open3.unwrap_or(self.step3_open);
-        if response3.body_returned.is_some() {
-            ui.add_space(12.0);
+            self.step3_open = open3.unwrap_or(self.step3_open);
+            if response3.body_returned.is_some() {
+                ui.add_space(12.0);
+            }
         }
         // Step 4: YapBot Automatic Setup
         if self.step4_visible {

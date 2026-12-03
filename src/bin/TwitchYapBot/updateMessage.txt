@@ -1,0 +1,15 @@
+This update contains bug fixes and performance improvements
+
+Yap Bot fixes:
+- Cut down CPU and RAM usage during long sessions
+- Output log properly keeps up with new messages
+- Timed messages no longer break for the rest of a session after a dropped connection
+- Fixed bot detection in the tray app on newer Windows 11 installs
+- De-uggify settings and minimize buttons
+
+Installer fixes:
+- Works properly when Python is already installed, or too old
+- Shows an error with a Retry button if dependency installation fails
+- Update packaged Python to 3.14
+
+Full patch notes: [https://github.com/fosterbarnes/TwitchYapBotInstaller-Rust/releases/tag/v5.1.2](v5.1.2)

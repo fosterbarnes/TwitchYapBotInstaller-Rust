@@ -8,7 +8,6 @@ mod config;
 mod data_structures;
 mod gui;
 mod python_manager;
-mod center_window;
 pub mod bubbles;
 
 // Re-export commonly used items

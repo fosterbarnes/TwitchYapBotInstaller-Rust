@@ -16,9 +16,7 @@ use std::io::{BufRead, BufReader};
 use std::thread;
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
-use std::collections::VecDeque;
-
-use crate::gui::TwitchYapBotApp;
+use crate::gui::{push_log_line, TwitchYapBotApp};
 use crate::log_util;
 use crate::log_and_print;
 use crate::config::TWITCH_MARKOVCHAIN_DIR; // Centralized directory name for MarkovChainBot resources
@@ -59,7 +57,7 @@ pub fn stop_bot(app: &mut TwitchYapBotApp) {
     app.child_pid = None;
     let msg = format!("Yap Bot has been destroyed by your own hands...");
     log_and_print!("{}", msg);
-    app.output_lines.lock().unwrap().push_back(format!("[{}] {}", chrono::Local::now().format("%m/%d/%Y - %H:%M:%S"), msg));
+    push_log_line(&app.output_lines, format!("[{}] {}", chrono::Local::now().format("%m/%d/%Y - %H:%M:%S"), msg));
 }
 
 /// Kill all Python processes running MarkovChainBot.py (comprehensive cleanup)
@@ -68,37 +66,14 @@ pub fn kill_all_markovchain_processes() {
     #[cfg(windows)]
     {
         log_and_print!("[CLEANUP] Searching for all MarkovChainBot.py processes...");
-        
-        // Use tasklist to find ALL Python processes
-        if let Ok(output) = Command::new("tasklist")
-            .args(["/FI", "IMAGENAME eq python.exe", "/FO", "CSV"])
-            .creation_flags(0x08000000) // CREATE_NO_WINDOW
-            .output() {
-            let output_str = String::from_utf8_lossy(&output.stdout);
-            for line in output_str.lines() {
-                if line.contains("python.exe") {
-                    // Extract PID from CSV format
-                    if let Some(pid_str) = line.split(',').nth(1) {
-                        if let Ok(pid) = pid_str.trim_matches('"').parse::<u32>() {
-                            // Check if this Python process is running MarkovChainBot.py
-                            if let Ok(wmic_output) = Command::new("wmic")
-                                .args(["process", "where", &format!("ProcessId={}", pid), "get", "CommandLine", "/format:csv"])
-                                .creation_flags(0x08000000) // CREATE_NO_WINDOW
-                                .output() {
-                                
-                                let wmic_str = String::from_utf8_lossy(&wmic_output.stdout);
-                                if wmic_str.contains("MarkovChainBot.py") {
-                                    log_and_print!("[CLEANUP] Found MarkovChainBot.py process with PID: {}, killing it", pid);
-                                    let _ = Command::new("taskkill")
-                                        .args(["/PID", &pid.to_string(), "/F", "/T"])
-                                        .creation_flags(0x08000000) // CREATE_NO_WINDOW
-                                        .output();
-                                }
-                            }
-                        }
-                    }
+        match yap_bot_installer::bot_process::find_bot_pids() {
+            Ok(pids) => {
+                for pid in pids {
+                    log_and_print!("[CLEANUP] Found MarkovChainBot.py process with PID: {}, killing it", pid);
+                    let _ = yap_bot_installer::bot_process::kill_process_tree(pid);
                 }
             }
+            Err(e) => log_and_print!("[CLEANUP] ERROR: Could not look up bot processes: {}", e),
         }
     }
 }
@@ -112,22 +87,20 @@ pub fn restart_bot(app: &mut TwitchYapBotApp, output_msg: &str) {
         stop_bot(app);
     }
     // Set up new output channels and spawn the bot in a background thread
-    let output_lines = app.output_lines.clone();
     let (tx, rx) = mpsc::channel();
-    let output_lines_clone = output_lines.clone();
     let (child_sender, child_receiver) = mpsc::channel();
     thread::spawn(move || {
-        let (child_arc, pid) = run_markov_chain_bot(tx, output_lines_clone);
+        let (child_arc, pid) = run_markov_chain_bot(tx);
         let _ = child_sender.send((child_arc, pid));
     });
     let (child, child_pid) = child_receiver.recv().unwrap_or((None, None));
     app.child = child;
     app.child_pid = child_pid;
     app.rx = Some(rx);
-    app.marker_index = None;
+    app.marker_seen = false;
     let now = Local::now();
     let timestamp = now.format("[%m/%d/%Y - %H:%M:%S]:");
-    app.output_lines.lock().unwrap().push_back(format!("{} {}", timestamp, output_msg));
+    push_log_line(&app.output_lines, format!("{} {}", timestamp, output_msg));
     let _ = app.settings_dialog.load_settings();
 }
 
@@ -135,14 +108,11 @@ pub fn restart_bot(app: &mut TwitchYapBotApp, output_msg: &str) {
 ///
 /// - Sets up the working directory and environment variables
 /// - Spawns the process and captures both stdout and stderr
-/// - Forwards output lines to the GUI and logs them
+/// - Forwards output lines to the GUI over `tx` (the GUI adds them to the output log) and logs them
 /// - Handles process exit and cleanup in background threads
 ///
 /// Returns: (child process handle, process ID)
-pub fn run_markov_chain_bot(
-    tx: mpsc::Sender<String>,
-    output_lines: Arc<Mutex<VecDeque<String>>>,
-) -> (Option<Arc<Mutex<Child>>>, Option<u32>) {
+pub fn run_markov_chain_bot(tx: mpsc::Sender<String>) -> (Option<Arc<Mutex<Child>>>, Option<u32>) {
     let appdata = std::env::var("APPDATA").unwrap_or_else(|_| "".to_string());
     // Construct the working directory for the MarkovChainBot.py process using the centralized constant
     let workdir = std::path::PathBuf::from(format!("{}\\YapBot\\{}", appdata, TWITCH_MARKOVCHAIN_DIR));
@@ -168,7 +138,6 @@ pub fn run_markov_chain_bot(
     let stdout = child_arc.lock().unwrap().stdout.take().unwrap();
     let stderr = child_arc.lock().unwrap().stderr.take().unwrap();
     let tx3 = tx.clone();
-    let out_lines = output_lines.clone();
     thread::spawn(move || {
         let reader = BufReader::new(stdout);
         for line in reader.lines() {
@@ -179,15 +148,13 @@ pub fn run_markov_chain_bot(
                     if cfg!(debug_assertions) {
                         println!("[MarkovChainBot.py] {}", line);
                     }
-                    let _ = tx3.send(line.clone());
-                    out_lines.lock().unwrap().push_back(line);
+                    let _ = tx3.send(line);
                 }
             }
         }
     });
     // Capture stderr and forward lines to the GUI and log
     let tx2 = tx.clone();
-    let out_lines = output_lines.clone();
     thread::spawn(move || {
         let reader = BufReader::new(stderr);
         for line in reader.lines() {
@@ -197,8 +164,7 @@ pub fn run_markov_chain_bot(
                     if cfg!(debug_assertions) {
                         println!("[MarkovChainBot.py][stderr] {}", line);
                     }
-                    let _ = tx2.send(line.clone());
-                    out_lines.lock().unwrap().push_back(line);
+                    let _ = tx2.send(line);
                 }
             }
         }
