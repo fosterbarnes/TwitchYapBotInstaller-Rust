@@ -157,15 +157,44 @@ where
 }
 
 /// Download a file from a URL and save it to the given path.
+///
+/// The download goes to `<dest>.download` and only replaces `dest` once it is complete, so an
+/// HTTP error page or a dropped connection never overwrites a working file.
 pub async fn download_file(
     url: &str,
     dest: &PathBuf,
+    progress_callback: impl FnMut(f32) + Send + Sync,
+) -> Result<(), UpdateError> {
+    let mut tmp = dest.clone().into_os_string();
+    tmp.push(".download");
+    let tmp = PathBuf::from(tmp);
+    let result = download_to(url, &tmp, progress_callback).await;
+    match result {
+        Ok(()) => tokio::fs::rename(&tmp, dest)
+            .await
+            .map_err(|e| UpdateError::Io(format!("Failed to replace {}: {}", dest.display(), e))),
+        Err(e) => {
+            let _ = tokio::fs::remove_file(&tmp).await;
+            Err(e)
+        }
+    }
+}
+
+/// Streams a successful (2xx), complete response body into `path`.
+async fn download_to(
+    url: &str,
+    path: &PathBuf,
     mut progress_callback: impl FnMut(f32) + Send + Sync,
 ) -> Result<(), UpdateError> {
     let client = reqwest::Client::new();
-    let mut response = client.get(url).send().await.map_err(|e| UpdateError::Network(e.to_string()))?;
+    let mut response = client
+        .get(url)
+        .send()
+        .await
+        .and_then(|response| response.error_for_status())
+        .map_err(|e| UpdateError::Network(e.to_string()))?;
     let total_size = response.content_length().unwrap_or(0);
-    let mut file = tokio::fs::File::create(dest)
+    let mut file = tokio::fs::File::create(path)
         .await
         .map_err(|e| UpdateError::Io(e.to_string()))?;
     let mut downloaded: u64 = 0;
@@ -177,6 +206,10 @@ pub async fn download_file(
         if total_size > 0 {
             progress_callback(downloaded as f32 / total_size as f32);
         }
+    }
+    file.flush().await.map_err(|e| UpdateError::Io(e.to_string()))?;
+    if total_size > 0 && downloaded != total_size {
+        return Err(UpdateError::Network(format!("{}: incomplete download ({} of {} bytes)", url, downloaded, total_size)));
     }
     Ok(())
 }
