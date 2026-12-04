@@ -1,4 +1,4 @@
-# TwitchYapBotInstaller-Rust
+# twitchYapBot
 This bot reads everything in your twitch chat and learns how to speak. Just type "!yap" in chat. This is a Windows only application.
 
 <p align="center">
